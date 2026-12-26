@@ -25,7 +25,7 @@
 
 **① 建新 page ＋ clone section**
 ```js
-const work = await figma.getNodeByIdAsync('18:386');   // 模版 Templete page（🚫 用 id 定位，別用名稱——另有 Templete(2025)）
+const work = await figma.getNodeByIdAsync('18:386');   // 模版 Templete page（用 id 定位，🚫 別用名稱——名稱會改、會重複）
 await work.loadAsync();
 const page = figma.createPage();
 page.name = '10月';                                    // ← 當月
@@ -109,6 +109,30 @@ const map2 = {}; walk(w3, w32, map2);          // ← 獨立的對照表
 - 驗：`case2` 裡的 `img`／`Liner` instance 的 mainComponent 父層都要是 `Work-3-2`
 - 🚫 **不改模版本身**（模版是共用資產）；張數一律以信件為準
 
+### 🔴 Subtitle 元件改名＋檢查接線
+
+- 複製完，把當月 `Work-1` 的 `Subtitle` 元件組改名成 `Subtitle-{月份數字}`（例：`Subtitle-11`，不加「月」）
+- 檢查兩張 750×390 的 Subtitle instance：接到的元件組不是 `Subtitle-{月份數字}` → 照 Type（TW／CN）`swapComponent` 到它底下的同名元件
+  - 理由：模版的 Subtitle 曾接到別頁的元件，對照表照不到、每個月都會帶過來；模版接對了也照查（防再接錯）
+- 驗收：兩個 instance 的 `mainComponent.parent.name` 都是 `Subtitle-{月份數字}`
+
+```js
+const M = 11;                                              // ← 當月數字
+const set = page.findOne(n => n.type === 'COMPONENT_SET' && n.parent.name === 'Work-1'
+                           && (n.name === 'Subtitle' || /^Subtitle-\d+$/.test(n.name)));   // 重跑時已改過名也找得到
+if (!set) throw new Error('Work-1 找不到 Subtitle 元件組，停下回報');
+set.name = `Subtitle-${M}`;
+for (const f of page.findAll(n => n.type === 'FRAME' && /^速報(TW|CN)_750x390$/.test(n.name))) {
+  for (const i of f.findAllWithCriteria({ types: ['INSTANCE'] }).filter(i => i.name === 'Subtitle')) {
+    const mc = await i.getMainComponentAsync();
+    if (!mc || mc.parent === set) continue;
+    const target = set.children.find(c => c.name === mc.name);   // Type=TW／Type=CN
+    if (!target) throw new Error(`Subtitle-${M} 裡沒有 ${mc.name}，停下回報`);
+    i.swapComponent(target);
+  }
+}
+```
+
 ### 做完一定要重取 id
 
 ```
@@ -144,6 +168,8 @@ curl -F "file=@<檔>.jpg;type=image/jpeg" "<submitUrl>"
 >
 > 📌 另有 14 處 `PingFang SC Semibold`，全在共用元件 `Label-*`／`Button-了解詳情` 內，
 > 內容每月不變、不會被改字 → **刻意不動**（改了會波及 `Component` page 的其他用途）。
+
+> 🔴 **速報 750×390 的 Subtitle：直接改 `Subtitle-{月份數字}` 元件裡的文字**：`Type=TW` 填繁體、`Type=CN` 填簡體（兩個元件裡的文字圖層**都叫 `Text-TW`**，模版原樣），🚫 不在 instance 上覆寫。⇒ 用名稱白名單掃 frame 填字時，**750×390 兩張的 Subtitle 要排除**，只填 1000×1000 的 `Text-TW`／`Text-CN`（一般文字節點）。
 
 ### 替代字型（實測版，直接抄）
 
